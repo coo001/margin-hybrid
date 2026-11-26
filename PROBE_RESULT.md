@@ -73,10 +73,11 @@ Synthetic sample data - no real student work. 10 pages / 30 answers; not a gener
 | page | hw10.jpg | 3 | Q2 | 3/4 | 3/4 | O |  |
 | page | hw10.jpg | 3 | Q3 | 5 | 5 | O |  |
 
-## 읽는 법과 판정 (2026-11-26 11:15 KST 추가)
-- 환경: Chrome 158(창 없는 모드), Apple M5 Pro, 기기 모델 구성요소 `nano_v3_gpu_component` 2025.8.8.1141. chrome://on-device-internals에서 gemma4 계열 구성요소는 'Not Installed'였다. 공고가 말하는 'Gemini Nano 4'와 같은 모델인지는 확인하지 못했다.
-- 통과 기준(문제별 잘라내기 70% 이상, 1·2단계 조용히 틀림 0~1건): **통과**. 잘라내기 30/30, 조용히 틀림 0건, 확인 필요 0건.
-- 사진 전체 방식은 27/30. 틀린 3건은 모두 hw03 한 장이고 숫자를 잘못 읽은 것이 아니라 풀이 줄이나 "Answer:" 글자를 답에 붙여 낸 형식 문제다. MVP는 잘라내기 방식만 쓴다.
-- 속도 수치 주의: 측정 중 같은 Mac에서 다른 작업(영상 생성)이 GPU를 쓰고 있어 잘라내기 1단계 평균(74초)은 그 영향이다. GPU가 비었을 때는 잘라내기 1건 약 6초, 사진 전체 1장 약 10~11초였다(page 행의 ms는 장당 시간이 답마다 중복 집계된 값).
-- 앱 경로 확인(tools/e2e_offline.mjs): Firebase AI Logic `PREFER_ON_DEVICE` 호출로 네트워크를 끊은 상태(CDP 오프라인 에뮬레이션, 실제 와이파이는 끄지 않음)에서 30건 모두 기기에서 읽었고(inferenceSource 기준 기기 30, 클라우드 0), 코드 채점은 정답 25·오답 5로 정답표와 전부 일치, 180초(건당 평균 5.9초).
-- 한계: 샘플은 손글씨 글꼴로 렌더한 합성 10장이다. 실제 손글씨 정확도가 아니다.
+## How to read this table (notes added 2026-11-26)
+- Environment: Chrome 158 (headless), one Mac. `chrome://on-device-internals` showed the on-device component `nano_v3_gpu_component`, version 2025.8.8.1141. How that component maps to the model name in the hackathon brief was not verified.
+- "silently wrong" means the model returned a wrong string with `legible: true`. It is counted on the raw model output, before the app's own check.
+- Pass bar set before the run (cropped mode at least 70% correct, at most one silent miss in tiers 1 and 2): passed. Cropped mode read 30 of 30 with no silent miss and nothing flagged.
+- Whole-page mode read 27 of 30. All three misses are on hw03. The digits were right; the model attached a working line or the word "Answer:" to the answer. In the app, `grade()` in `app/src/grade.js` returns "Needs your eyes" for these three strings because they are not plain numbers, so they are not graded. A misread digit would not be caught this way. The bundled sample uses cropped mode only.
+- Speed: during this run another job on the same Mac was using the GPU, which is why the tier 1 average in cropped mode is 74 s. With an idle GPU a cropped read took about 6 s and a whole page about 10 to 11 s. The ms column in the page rows repeats the per-page time for each answer on that page.
+- App path (`app/tools/e2e_offline.mjs`): through the Firebase AI Logic `PREFER_ON_DEVICE` call, with the network cut by DevTools emulation (the Wi-Fi itself was not switched off), all 30 answers were read on device (30 device, 0 cloud by `inferenceSource`). Code grading gave 25 right and 5 wrong, matching the key. 180 s in total, 5.9 s per answer.
+- Limit: the sample is 10 synthetic pages rendered from handwriting-style fonts. This is not accuracy on real handwriting.

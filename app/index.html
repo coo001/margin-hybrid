@@ -20,12 +20,13 @@
 <main>
   <section id="hero">
     <h1>Grade the stack on your laptop.<br>Ask the cloud only about what went wrong.</h1>
-    <p class="lede">Margin reads each handwritten final answer with the on-device model, checks it against your answer key in plain code, and sends only the wrong problems to cloud Gemini to find the first wrong line. Names never leave the browser.</p>
+    <p class="lede">Margin reads each handwritten final answer with Chrome's on-device model, checks it against your answer key in plain code, and sends only the problems marked wrong to cloud Gemini to find the first wrong line. The name you type is never sent to the cloud.</p>
+    <p class="sub limits">Tested on 30 synthetic answers, not on real handwriting. A misread changes the grade, so check the reads before you trust them. In a browser with no on-device model, the reads run in the cloud.</p>
     <button id="open" class="primary">Open the sample homework set</button>
     <p class="hint" id="heroHint"></p>
     <div class="own">
       <h2>Or bring your own stack</h2>
-      <p class="sub">One photo per student, same worksheet. Photos are read in this tab and are not stored.</p>
+      <p class="sub">One photo per student, same worksheet. Photos are read in this tab and are not stored. If you ask about a wrong answer, that page goes to cloud Gemini with the top strip blacked out. Handwriting can still identify a student.</p>
       <div id="drop" class="drop" role="button" tabindex="0"><span id="dropText"></span></div>
       <input type="file" id="file" accept="image/jpeg,image/png" multiple hidden>
       <div class="own-grid">
@@ -46,6 +47,7 @@
     </div>
     <p class="status" id="status" role="status"></p>
     <div class="tally" id="tally"></div>
+    <p class="trust" id="trust"></p>
     <div id="pages" class="pages"></div>
     <section id="byStudent" hidden>
       <h2 class="ledger-h">By student</h2>

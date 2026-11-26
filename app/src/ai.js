@@ -1,7 +1,7 @@
 // All model calls in Margin go through Firebase AI Logic. Three models, three jobs:
 //   reader   - PREFER_ON_DEVICE: reads handwritten final answers (one cropped problem, or one page with the name strip blacked out).
 //   analyst  - ONLY_IN_CLOUD:    explains a wrong answer (only ever called for answers the code marked wrong).
-//   noter    - ONLY_ON_DEVICE:   drafts the note that contains the student's name, so the name never leaves the laptop.
+//   noter    - ONLY_ON_DEVICE:   drafts the note that contains the student's name, so the typed name is not sent to the cloud.
 // Which cloud model, how many cloud calls a day, and whether reads may fall back to cloud come from Firebase Remote Config.
 import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
@@ -141,14 +141,35 @@ Write exactly two practice problems that target the same mistake. Return JSON.`;
 }
 
 // The only prompt that contains a student's name. ONLY_ON_DEVICE: if there is no device model this throws and the caller uses a plain template.
+// The model is given the score and the mistake list and nothing else, so anything beyond those is made up.
+// noteIssues() is a plain-code check: a draft that carries a number or a claim that is not in the facts is thrown away.
+const UNSUPPORTED = /handwrit\w*|neat\w*|effort|hard work|step[- ]by[- ]step|your steps|show\w* your|setting up|set up|equations?|quadratic\w*|word problems?|algebra\w*|geometr\w*|concepts?|last week|as always/gi;
+export function noteIssues(text, { correct, total, mistakes }) {
+  const facts = [correct, total, ...mistakes.flatMap((m) => [m.q, m.got, m.key, m.tag])].join(' ').toLowerCase();
+  const allowed = new Set(facts.match(/\d+(?:\.\d+)?/g) || []);
+  const issues = [];
+  for (const n of text.match(/\d+(?:\.\d+)?/g) || []) if (!allowed.has(n)) issues.push('number ' + n);
+  for (const w of text.match(UNSUPPORTED) || []) if (!facts.includes(w.toLowerCase())) issues.push('"' + w.toLowerCase() + '"');
+  if (text.length > 420) issues.push('too long');
+  return [...new Set(issues)];
+}
 export async function draftNote({ name, correct, total, mistakes }) {
   const t = performance.now();
   const list = mistakes.length ? mistakes.map((m) => `- problem ${m.q}: wrote ${m.got}, correct answer ${m.key}${m.tag ? ` (${m.tag})` : ''}`).join('\n') : '- none';
-  const prompt = `You are a math tutor. Write a short note to your student ${name} about this week's homework. Three sentences in one paragraph, warm and specific, plain text. Start with the name and a comma. No "Hi", no sign-off.
+  const ask = mistakes.length
+    ? `Write three sentences. First, state the score. Second, name the problem to redo and say what was written and what the correct answer is. Third, a short encouragement.`
+    : `Write two sentences only. First, state the score. Second, a short encouragement.`;
+  const prompt = `You are a math tutor writing a short note to your student ${name} about this week's homework. Plain text, one paragraph. Start with the name and a comma. No "Hi", no sign-off.
+FACTS (this is everything you know):
 Score: ${correct} of ${total} correct.
 Mistakes:
 ${list}
-Say one thing that went well, name the one thing to practice next, and end with encouragement. You know only the score and the mistakes listed above: do not comment on handwriting, shown steps, or effort.`;
-  const r = await noter.generateContent(prompt);
-  return done(r, t, { text: r.response.text().trim() });
+${ask}
+Use only the FACTS. You have not seen the homework: do not mention topics, problem types, equations, steps, handwriting, effort, earlier weeks, or anything else that is not in the FACTS.`;
+  let r, text = '', issues = [], tries = 0;
+  while (tries < 2) {
+    tries++; r = await noter.generateContent(prompt); text = r.response.text().trim();
+    issues = noteIssues(text, { correct, total, mistakes }); if (!issues.length) break;
+  }
+  return done(r, t, { text: issues.length ? '' : text, rejected: issues.length ? text : '', issues, tries });
 }

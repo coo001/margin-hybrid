@@ -82,7 +82,7 @@ function paintOwn() {
   $('ownHint').textContent = n && k ? `${n} photo${n > 1 ? 's' : ''} × ${k} answers each` : 'Add at least one photo and one answer.';
 }
 function addFiles(list) { for (const f of list) if (/^image\/(jpeg|png)$/.test(f.type)) own.files.push(f); paintOwn(); }
-state.addFiles = addFiles;
+state.addFiles = addFiles; state.draftNote = draftNote;
 const drop = $('drop');
 drop.onclick = () => $('file').click(); drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
 $('file').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
@@ -91,7 +91,7 @@ drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); addFil
 $('key').oninput = paintOwn; paintOwn();
 $('openOwn').onclick = () => {
   const keys = keyLines(), strip = Math.min(40, Math.max(0, +$('strip').value || 0));
-  $('banner').textContent = 'Your photos stay in this browser tab. Nothing is stored, and the top strip of each page is blacked out before any model sees it.';
+  $('banner').textContent = 'Photos are read in this tab and are not stored. If you ask about a wrong answer, that page goes to cloud Gemini with the top strip blacked out. Handwriting can still identify a student.';
   $('banner').className = 'synthetic own';
   openSet({ title: $('title').value.trim() || 'My homework set', pages: own.files.map((f, i) => ({
     file: f.name, student: 'S' + String(i + 1).padStart(2, '0'), mode: 'page', strip, thumb: URL.createObjectURL(f), blob: Promise.resolve(f),
@@ -103,9 +103,13 @@ function openSet(set) {
   state.set = set; $('hero').hidden = true; $('set').hidden = false; $('setTitle').textContent = set.title;
   const n = set.pages.reduce((a, p) => a + p.problems.length, 0);
   $('setSub').textContent = `${set.pages.length} photos · ${n} answers · answer key loaded · students shown by code only`;
+  // The reader can misread without flagging it, and a misread changes the grade. Say so next to the grades.
+  $('trust').textContent = set.pages[0]?.mode === 'page'
+    ? 'Check before you trust a grade. Whole-page reading is the less reliable mode (27 of 30 on our synthetic pages, real handwriting untested). Compare each read with the photo (click a thumbnail to open it) and type over any box that is wrong.'
+    : 'Check before you trust a grade. A model reads each answer and a misread changes the grade. Compare each read with the photo (click a thumbnail to open it) and type over any box that is wrong. Tested on these 30 synthetic answers only.';
   for (const p of set.pages) {
     const card = el('article', 'page'); const body = el('div');
-    const th = el('div', 'thumb'); th.style.backgroundImage = `url("${p.thumb}")`; th.title = p.file;
+    const th = el('div', 'thumb'); th.style.backgroundImage = `url("${p.thumb}")`; th.title = 'Open ' + p.file + ' to compare with the reads'; th.onclick = () => window.open(p.thumb, '_blank', 'noopener');
     if (p.mode === 'page') { th.classList.add('masked'); th.style.setProperty('--strip', p.strip + '%'); }
     body.append(el('h3', '', `Student ${esc(p.student)} <small>· ${esc(p.file)}</small>`));
     for (const q of p.problems) {
@@ -184,11 +188,17 @@ $('grade').onclick = async () => {
 };
 
 // ---------- wrong answers only -> cloud ----------
-async function askWhy(it) {
+// navigator.onLine can report "offline" on a working connection, so a queued item always has a "Send now" button that tries anyway.
+function enqueue(it, text) {
+  it.queued = true; if (!state.queue.includes(it)) state.queue.push(it);
+  it.whyEl.textContent = text + ' ';
+  const b = el('button', 'small', 'Send now'); b.onclick = () => askWhy(it, true); it.whyEl.append(b); paintTally();
+}
+async function askWhy(it, force = false) {
   it.row.querySelector('.ask')?.remove();
   it.whyEl ??= el('div', 'why'); it.row.after(it.whyEl);
-  if (!navigator.onLine) { it.queued = true; if (!state.queue.includes(it)) state.queue.push(it); it.whyEl.textContent = 'Queued. This will be sent when you are back online.'; paintTally(); return; }
-  it.queued = false; it.whyEl.innerHTML = 'Asking cloud Gemini about this one problem <span class="skel"></span>';
+  if (!navigator.onLine && !force) return enqueue(it, 'Queued. This will be sent when the browser is back online.');
+  it.queued = false; state.queue = state.queue.filter((x) => x !== it); it.whyEl.innerHTML = 'Asking cloud Gemini about this one problem <span class="skel"></span>';
   try {
     await ready;
     const a = await analyzeWrong({ jpegBase64: await imageFor(it), readAnswer: it.read.final_answer, answerKey: it.q.answer_key, q: it.page.mode === 'page' ? it.q.q : 0 });
@@ -197,6 +207,7 @@ async function askWhy(it) {
     it.whyEl.innerHTML = `<b>First wrong line:</b> ${esc(a.first_wrong_step)}<span class="tag">${esc(nice(a.misconception))}</span><br>${esc(a.explanation)}<br><b>Practice:</b><ul>${(a.practice || []).slice(0, 2).map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
   } catch (e) {
     const m = String(e.message || e);
+    if (force && !navigator.onLine && !(e instanceof CapError) && !/App Check|429|quota/i.test(m)) return enqueue(it, 'Could not reach the cloud just now. Still queued.');
     it.whyEl.textContent = e instanceof CapError ? m + ' It resets tomorrow. ' : /App Check/i.test(m) ? 'Cloud Gemini refused the call: this browser is not verified by App Check yet. ' : /429|quota/i.test(m) ? 'The free cloud quota is used up for now. ' : 'Cloud analysis failed: ' + m.slice(0, 140) + ' ';
     const b = el('button', 'small', 'Try again'); b.onclick = () => askWhy(it); it.whyEl.append(b);
   }
@@ -246,8 +257,10 @@ async function writeNote(code) {
     await ready;
     if ((await deviceAvailability()) !== 'available') throw new Error('no device model');
     const r = await draftNote({ name, correct: st.correct, total: st.its.length, mistakes: st.mistakes });
-    log(`Draft note · ${code}`, r.where, 'Nothing left this laptop (the name is only in this on-device prompt)', r.ms);
-    s.note.innerHTML = `${esc(r.text)}<small>Drafted on this laptop. Edit before you send it.</small>`;
+    log(`Draft note · ${code}${r.tries > 1 ? ` (${r.tries} tries)` : ''}`, r.where, 'Nothing left this laptop (the name is only in this on-device prompt)', r.ms);
+    s.note.innerHTML = r.text
+      ? `${esc(r.text)}<small>Drafted on this laptop from the score and the mistakes listed above. Edit before you send it.</small>`
+      : `${esc(templateNote(name, st))}<small>The on-device draft mentioned things that are not in the grades (${esc(r.issues.join(', '))}), so this is a fixed template.</small>`;
   } catch {
     s.note.innerHTML = `${esc(templateNote(name, st))}<small>No on-device model here, so this is a fixed template. Names are never sent to the cloud.</small>`;
   }
