@@ -1,0 +1,16 @@
+.chrome-profile/
+node_modules/
+.env.local
+.env*.local
+dist/
+.firebase/
+shots/
+*.log
+# internal working notes, not part of the public repository
+BRIEF.md
+STATE.md
+PLAN.md
+REVIEW_*.md
+submission_*.md
+review_input_*.md
+video/

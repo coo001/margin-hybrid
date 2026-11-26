@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Margin probe</title>
+<p>Synthetic sample data - no real student work. On-device read probe.</p>
+<button id="go">init</button><pre id="log"></pre>
+<script>
+window.S={state:'idle',progress:0,results:[]};
+const OPTS={expectedInputs:[{type:'image'},{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
+const SCHEMA={type:'object',properties:{answers:{type:'array',items:{type:'object',properties:{
+  q:{type:'integer'},final_answer:{type:'string'},legible:{type:'boolean'}},required:['q','final_answer','legible']}}},required:['answers']};
+const PROMPT='This is a photo of a homework page. For each question (Q1, Q2, ...) read ONLY what is handwritten inside the box next to "Answer:". Copy it exactly as written (keep minus signs, fractions like 3/4, decimals). Ignore crossed-out work. If a box is unreadable set legible to false. Return JSON.';
+document.getElementById('go').onclick=async()=>{
+  S.state='creating';
+  try{ S.base=await LanguageModel.create({...OPTS,monitor(m){m.addEventListener('downloadprogress',e=>{S.progress=e.loaded;});}}); S.state='ready'; }
+  catch(e){S.state='error';S.err=String(e);}
+};
+async function load(url){const b=await (await fetch(url)).blob();return await createImageBitmap(b);}
+async function crop(bmp,[x0,y0,x1,y1]){const c=new OffscreenCanvas(x1-x0,y1-y0);c.getContext('2d').drawImage(bmp,-x0,-y0);return c.transferToImageBitmap();}
+window.readPage=async(file,region)=>{
+  let bmp=await load('samples/'+file); if(region) bmp=await crop(bmp,region);
+  const s=await S.base.clone(); const t=performance.now();
+  try{ const out=await s.prompt([{role:'user',content:[{type:'text',value:PROMPT},{type:'image',value:bmp}]}],{responseConstraint:SCHEMA});
+    return {ms:Math.round(performance.now()-t),out:JSON.parse(out)}; }
+  catch(e){return {ms:Math.round(performance.now()-t),err:String(e)};} finally{s.destroy();}
+};
+</script>

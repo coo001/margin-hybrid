@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Margin - grade homework photos on your laptop</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">Margin</div>
+  <div class="pills">
+    <span class="pill" id="net">Online</span>
+    <span class="pill" id="dev">On-device model: checking</span>
+  </div>
+  <div class="ledger-mini" aria-label="Call ledger summary">
+    <span><b id="nDev">0</b> on device</span><span><b id="nCloud">0</b> in cloud</span><span><b>0</b> student names sent</span>
+  </div>
+</header>
+<p class="synthetic" id="banner">Synthetic sample data — no real student work.</p>
+<main>
+  <section id="hero">
+    <h1>Grade the stack on your laptop.<br>Ask the cloud only about what went wrong.</h1>
+    <p class="lede">Margin reads each handwritten final answer with the on-device model, checks it against your answer key in plain code, and sends only the wrong problems to cloud Gemini to find the first wrong line. Names never leave the browser.</p>
+    <button id="open" class="primary">Open the sample homework set</button>
+    <p class="hint" id="heroHint"></p>
+    <div class="own">
+      <h2>Or bring your own stack</h2>
+      <p class="sub">One photo per student, same worksheet. Photos are read in this tab and are not stored.</p>
+      <div id="drop" class="drop" role="button" tabindex="0"><span id="dropText"></span></div>
+      <input type="file" id="file" accept="image/jpeg,image/png" multiple hidden>
+      <div class="own-grid">
+        <label>Set title<input id="title" placeholder="Fractions — week 13" maxlength="60"></label>
+        <label>Name strip to black out (top % of each page)<input id="strip" type="number" min="0" max="40" value="12" inputmode="numeric"></label>
+        <label class="wide">Answer key, one answer per line in problem order<textarea id="key" rows="4" placeholder="5&#10;-3&#10;3/4"></textarea></label>
+      </div>
+      <button id="openOwn" disabled>Open my set</button><span class="hint" id="ownHint"></span>
+    </div>
+  </section>
+  <section id="set" hidden>
+    <div class="set-head">
+      <div><h2 id="setTitle"></h2><p class="sub" id="setSub"></p></div>
+      <div class="actions">
+        <button id="grade" class="primary">Grade this set</button>
+        <button id="analyzeAll" disabled>Explain wrong answers</button>
+      </div>
+    </div>
+    <p class="status" id="status" role="status"></p>
+    <div class="tally" id="tally"></div>
+    <div id="pages" class="pages"></div>
+    <section id="byStudent" hidden>
+      <h2 class="ledger-h">By student</h2>
+      <p class="sub" id="patterns"></p>
+      <div id="students" class="students"></div>
+    </section>
+    <h2 class="ledger-h">Call ledger</h2>
+    <p class="sub">Every model call made in this session, where it ran, and what was sent.</p>
+    <table class="ledger"><thead><tr><th>Time</th><th>Step</th><th>Ran</th><th>Sent to the model</th><th>ms</th></tr></thead><tbody id="ledger"><tr class="empty"><td colspan="5">No calls yet.</td></tr></tbody></table>
+    <p class="sub" id="settings"></p>
+  </section>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
