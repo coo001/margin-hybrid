@@ -24,7 +24,7 @@ if (mode === 'own') {
   console.log('opened:', await openOwn(['hw08.jpg', 'hw08.jpg'], '7\n-3\n1/2'));
   await ev(`document.getElementById('grade').click()`); await waitRead();
   console.log(await ev(rows)); await shot('own_1_graded');
-  await ev(`__margin.set.pages.forEach(p=>p.confirmBtn.click())`); await ev(`__margin.items[1].acts.querySelector('.ask')?.click()`); await sleep(20000);
+  await ev(`__margin.items.forEach(i=>i.acts.querySelector('.confirm')?.click())`); await ev(`__margin.items[1].acts.querySelector('.ask')?.click()`); await sleep(20000);
   console.log('why:', await ev(`__margin.items[1].whyEl?.textContent`));
   await ev(`(()=>{const s=__margin.students.get('S01');s.name.value='Sample Student B';s.btn.click();})()`); await sleep(45000);
   console.log('note:', await ev(`__margin.students.get('S01').note.textContent`));

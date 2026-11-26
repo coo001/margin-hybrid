@@ -25,7 +25,7 @@ console.log(await ev(sum)); await shot('e2e_1_offline_graded');
 await ev(`(()=>{const it=__margin.items.find(i=>i.status==='correct');it.input.value=it.q.answer_key+'0';it.input.dispatchEvent(new Event('input'));window.__edited=it;})()`);
 console.log('after edit:', await ev(`__edited.status+' / '+__edited.meta.textContent`));
 await ev(`(()=>{__edited.input.value=__edited.q.answer_key;__edited.input.dispatchEvent(new Event('input'));})()`);
-await ev(`__margin.set.pages.forEach(p=>p.confirmBtn.click())`); // grades are provisional until confirmed
+await ev(`__margin.items.forEach(i=>i.acts.querySelector('.confirm')?.click())`); // grades are provisional until confirmed
 await ev(`document.getElementById('analyzeAll').click()`); await sleep(1500);
 console.log('queued offline:', await ev(`__margin.queue.length+' | '+(__margin.queue[0]?.whyEl.textContent||'')`)); await shot('e2e_2_offline_queued');
 await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });

@@ -38,8 +38,8 @@ await ev(`document.getElementById('grade').click()`);
 console.log('read seconds:', await waitFor(`__margin.items.every(i=>i.status!=='waiting'&&i.status!=='reading')&&/finished|Could not/.test(document.getElementById('status').textContent)`));
 console.log(await ev(`document.getElementById('status').textContent`)); console.log(await ev(rows)); console.log('gate before confirm:', await ev(gate));
 await ev(`window.scrollTo(0,0)`); await shot('v3_2_provisional');
-// confirm page a with the page button, then ask about the wrong one
-await ev(`__margin.set.pages[0].confirmBtn.click()`); console.log('gate after confirming page a:', await ev(gate));
+// confirm the rows of page a one by one (script clicks; nobody compares), then ask about the wrong one
+await ev(`__margin.items.filter(i=>i.page===__margin.set.pages[0]).forEach(i=>i.acts.querySelector('.confirm')?.click())`); console.log('gate after confirming page a:', await ev(gate));
 await ev(`document.querySelector('.ask').click()`);
 console.log('analysis seconds:', await waitFor(`!!__margin.items[1].analysis||/Try again/.test(__margin.items[1].whyEl?.textContent||'')`, 90000));
 console.log('why:', await ev(`__margin.items[1].whyEl.innerText`)); await shot('v3_3_confirmed_explained');

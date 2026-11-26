@@ -53,7 +53,7 @@ button.small{padding:4px 10px;font-size:12px}
 #settings{margin-top:10px}
 .trust{margin:-6px 0 18px;padding:8px 12px;font-size:13px;color:var(--warn);background:var(--warnbg);border:1px solid #ecd9a0;border-radius:8px;max-width:920px}
 .trust:empty{display:none}.limits{margin:-12px 0 22px;max-width:640px}.thumb{cursor:zoom-in}.why button{margin-left:4px}
-.page h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.confirm-page{margin-left:auto}
+.page h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.confirm-count{margin-left:auto;font-size:12px;font-weight:500;color:var(--muted)}.confirm-count.done{color:var(--ok)}
 .chip.pending{background:#fff;border-style:dashed}
 .under{padding:0 0 8px 38px}.under .crop{display:block;width:100%;max-width:420px;border:1px solid var(--line);border-radius:6px;cursor:zoom-in;background:#f1eee6}
 .under .crop[hidden]{display:none}

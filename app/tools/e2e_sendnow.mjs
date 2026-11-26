@@ -20,7 +20,7 @@ await ev(`document.getElementById('open').click()`); await sleep(1500); await ev
 out.read = await waitFor(`__margin.items.every(i=>i.status!=='waiting'&&i.status!=='reading')`, 180000);
 out.tally = await ev(`document.getElementById('tally').innerText.replace(/\\n/g,' · ')`); out.trust = await ev(`document.getElementById('trust').textContent`);
 await ev(`scrollTo(0,0)`); await sleep(500); await shot('1_graded_notice');
-await ev(`__margin.set.pages.forEach(p=>p.confirmBtn.click())`); await ev(`document.querySelector('.ask').click()`); await sleep(1200);
+await ev(`__margin.items.forEach(i=>i.acts.querySelector('.confirm')?.click())`); await ev(`document.querySelector('.ask').click()`); await sleep(1200);
 out.queued = await ev(`document.querySelector('.why').textContent`);
 await ev(`document.querySelector('.why').scrollIntoView({block:'center'})`); await sleep(400); await shot('2_queued_send_now');
 await ev(`document.querySelector('.why button').click()`);

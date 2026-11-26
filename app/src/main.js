@@ -127,15 +127,14 @@ function openSet(set) {
   const n = set.pages.reduce((a, p) => a + p.problems.length, 0);
   $('setSub').textContent = `${set.pages.length} photos · ${n} answers · answer key loaded · students shown by code only`;
   // The reader can misread without flagging it, and a misread changes the grade. So a grade stays provisional until the tutor confirms the read.
-  $('trust').textContent = 'Grades are provisional until you confirm them. A model reads each answer, and a misread changes the grade. Each read sits next to the crop the model saw: confirm it, type over it, or redraw the crop. Wrong answers go to the cloud, and notes can be drafted, only after you confirm. '
+  $('trust').textContent = 'Grades are provisional until you confirm them. A model reads each answer, and a misread changes the grade. Each read sits next to the crop the model saw: confirm it on its own row, type over it, or redraw the crop. There is no confirm-all button. An unconfirmed read is not counted in a score, is not sent to the cloud, and cannot go into a note. The app records your click; it cannot tell whether you looked. '
     + (set.pages[0]?.own ? 'Real handwriting is untested. The boxes from the first photo are reused on every photo, so check that each crop shows the right problem.' : 'Tested on these 30 synthetic answers only, not on real handwriting.');
   for (const p of set.pages) {
     const card = el('article', 'page'); const body = el('div');
     const th = el('div', 'thumb'); th.style.backgroundImage = `url("${p.thumb}")`; th.title = 'Open ' + p.file; th.onclick = () => window.open(p.thumb, '_blank', 'noopener');
     const h = el('h3', '', `Student ${esc(p.student)} <small>· ${esc(p.file)}</small>`);
-    p.confirmBtn = el('button', 'small confirm-page', 'Confirm reads'); p.confirmBtn.disabled = true;
-    p.confirmBtn.onclick = () => { for (const it of state.items) if (it.page === p && isGraded(it) && !it.confirmed) { it.confirmed = true; setStatus(it, it.status); } };
-    h.append(p.confirmBtn); body.append(h);
+    // No confirm-all button: each read is confirmed on its own row, next to its crop.
+    p.confirmCount = el('span', 'confirm-count', ''); h.append(p.confirmCount); body.append(h);
     for (const q of p.problems) {
       const row = el('div', 'row');
       row.innerHTML = `<span class="q">Q${q.q}</span><input aria-label="Read answer for Q${q.q}" disabled placeholder="not read yet"><span class="chip">Waiting</span><span class="meta">Key: ${esc(q.answer_key)}</span>`;
@@ -160,7 +159,7 @@ function setStatus(it, s) {
   if (s !== 'wrong') { it.whyEl?.remove(); it.whyEl = null; it.analysis = null; it.queued = false; }
   it.acts.innerHTML = '';
   const add = (cls, text, fn) => { const b = el('button', 'small ' + cls, text); b.onclick = fn; it.acts.append(b); };
-  if (graded && !it.confirmed) add('confirm', 'Confirm read', () => { it.confirmed = true; setStatus(it, it.status); });
+  if (graded && !it.confirmed) add('confirm', 'Read matches the crop', () => { it.confirmed = true; setStatus(it, it.status); });
   if (s === 'wrong' && it.confirmed && !it.analysis && !it.queued) add('ask', 'Where did it go wrong?', () => askWhy(it));
   if (s !== 'waiting' && s !== 'reading') add('redraw', 'Redraw crop', () => redraw(it));
   paintTally();
@@ -173,7 +172,7 @@ function paintTally() {
   $('analyzeAll').disabled = !state.items.some((i) => i.status === 'wrong' && i.confirmed && !i.analysis && !i.queued);
   for (const p of state.set?.pages || []) {
     const its = state.items.filter((i) => i.page === p), open = its.filter((i) => isGraded(i) && !i.confirmed).length;
-    p.confirmBtn.disabled = !open; p.confirmBtn.textContent = open ? `Confirm ${open} read${open > 1 ? 's' : ''}` : its.some(isGraded) && its.every((i) => !isGraded(i) || i.confirmed) ? 'Reads confirmed' : 'Confirm reads';
+    const g = its.filter(isGraded).length; p.confirmCount.textContent = g ? `${g - open} of ${g} reads confirmed` : ''; p.confirmCount.className = 'confirm-count' + (g && !open ? ' done' : '');
   }
   paintStudents();
 }
@@ -264,7 +263,7 @@ function statsOf(code) {
   const its = state.items.filter((i) => i.page.student === code);
   const graded = its.filter(isGraded);
   return {
-    its, graded, open: graded.filter((i) => !i.confirmed).length, correct: its.filter((i) => i.status === 'correct').length, check: its.filter((i) => i.status === 'check').length,
+    its, graded, open: graded.filter((i) => !i.confirmed).length, correct: its.filter((i) => i.status === 'correct' && i.confirmed).length, check: its.filter((i) => i.status === 'check').length,
     mistakes: its.filter((i) => i.status === 'wrong').map((i) => ({ q: i.q.q, file: i.page.file, got: i.read?.final_answer, key: i.q.answer_key, tag: i.analysis ? nice(i.analysis.misconception) : '' })),
   };
 }
@@ -284,7 +283,7 @@ function paintStudents() {
       s.btn.onclick = () => writeNote(code); state.students.set(code, s); $('students').append(card);
     }
     const st = statsOf(code);
-    s.score.textContent = `${st.correct} of ${st.its.length} correct` + (st.open ? ` · provisional, ${st.open} to confirm` : '') + (st.check ? ` · ${st.check} need your eyes` : '');
+    s.score.textContent = `${st.correct} of ${st.its.length} confirmed correct` + (st.open ? ` · ${st.open} unconfirmed, not counted` : '') + (st.check ? ` · ${st.check} need your eyes` : '');
     s.miss.innerHTML = st.mistakes.length ? st.mistakes.map((m) => `<li>Q${m.q}: wrote <b>${esc(m.got)}</b>, key ${esc(m.key)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</li>`).join('') : `<li class="none">${st.graded.length ? 'No wrong answers so far.' : 'Not graded yet.'}</li>`;
     s.btn.disabled = s.writing || !st.graded.length || st.open > 0; s.btn.title = st.open ? 'Confirm this student\'s reads first' : '';
   }
