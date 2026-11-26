@@ -27,6 +27,7 @@ async function pass(name, pages, removeDevice) {
   console.log(`[${name}]`, await ev(`JSON.stringify({tally:document.getElementById('tally').textContent, device:__margin.ledger.filter(l=>l.where==='device').length, cloud:__margin.ledger.filter(l=>l.where==='cloud').length, rows:__margin.items.map(i=>i.page.student+'Q'+i.q.q+':'+i.input.value+'>'+i.status).join(' | ')})`));
   await shot(name + '_1_graded');
   if (!removeDevice) {
+    await ev(`__margin.set.pages.forEach(p=>p.confirmBtn.click())`); // grades are provisional until confirmed
     const has = await ev(`(()=>{const b=[...document.querySelectorAll('.ask')][0]; if(!b) return false; b.click(); return true;})()`);
     if (has) { await sleep(25000); console.log(`[${name}] why:`, await ev(`__margin.items.find(i=>i.whyEl&&i.whyEl.textContent)?.whyEl.textContent.slice(0,400)`)); await shot(name + '_2_why'); }
     else console.log(`[${name}] no wrong answer to analyse`);

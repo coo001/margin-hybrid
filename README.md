@@ -1,21 +1,21 @@
 # Margin
 
-Grade a stack of homework photos on your laptop. Ask the cloud only about the problems marked wrong.
+Grade a stack of homework photos on your laptop. Ask the cloud only about the problems you confirmed wrong.
 
 Margin is a web app for private math tutors, built on **Firebase AI Logic hybrid inference** in desktop Chrome.
 
 - Live demo: https://margin-hybrid-17a85.web.app
 - Repository: https://github.com/coo001/margin-hybrid
 - License: Apache-2.0
-- **Status: prototype.** Every result below was measured on 10 synthetic pages (30 answers), rendered from handwriting-style fonts by `app/tools/make_samples.py`. It has not been tested on real handwriting, and no tutor other than the author has used it. There is no real student work in this repository.
+- **Status: prototype. Real handwriting is not tested.** Every result below was measured on 10 synthetic pages (30 answers), rendered from handwriting-style fonts by `app/tools/make_samples.py`. No real-handwriting pilot was run before the deadline, and no tutor other than the author has used it. There is no real student work in this repository.
 
 ## Screenshots
 
 Taken from the hosted build with the sample set. The network was switched off with DevTools emulation in the first one.
 
-| Graded offline: 30 reads on device, 0 in cloud | Wrong answers explained by cloud Gemini | Call ledger |
+| Graded offline, every grade provisional | Confirmed wrong answers explained by cloud Gemini | Own photo: draw the problem boxes |
 |---|---|---|
-| ![Graded offline](docs/screenshots/3_graded_offline_30_device_0_cloud.jpg) | ![Explanations](docs/screenshots/5_cloud_explains_wrong_answers.jpg) | ![Ledger](docs/screenshots/7_call_ledger.jpg) |
+| ![Graded offline](docs/screenshots/3_graded_offline_provisional.jpg) | ![Explanations](docs/screenshots/5_cloud_explains_confirmed_wrong.jpg) | ![Boxes](docs/screenshots/8_own_photo_draw_boxes.jpg) |
 
 ## The problem
 
@@ -27,19 +27,21 @@ Sending every page to a cloud model costs a call per problem and puts each stude
 
 | Step | Where it runs | Firebase AI Logic call | Why there |
 |---|---|---|---|
-| Read the handwritten final answer of each problem | On device (Chrome's built-in model) | `InferenceMode.PREFER_ON_DEVICE`, image + text in, JSON schema out | Many small reads with no cloud call. They cost local time instead (see "What was checked"). Works offline. Nothing is sent during this step |
+| Read the final answer from one cropped problem | On device (Chrome's built-in model) | `InferenceMode.PREFER_ON_DEVICE`, image + text in, JSON schema out | Many small reads with no cloud call. They cost local time instead (see "What was checked"). Works offline. Nothing is sent during this step |
 | Decide right or wrong | Plain code (`app/src/grade.js`) | none | A model never compares the answer with the key. The grade still depends on the read being right |
-| Explain a wrong answer: first wrong line, misconception tag, two practice problems | Cloud Gemini | `InferenceMode.ONLY_IN_CLOUD`, one problem image, enum + JSON schema out | Multi-step reasoning, needed for a few problems only |
+| Confirm the read | The tutor | none | A grade is provisional until the tutor confirms the read next to the crop the model saw, types over it, or redraws the crop |
+| Explain a confirmed wrong answer: first wrong line, misconception tag, two practice problems | Cloud Gemini | `InferenceMode.ONLY_IN_CLOUD`, one problem image, enum + JSON schema out | Multi-step reasoning, needed for a few problems only |
 | Draft a note to the student by name | On device | `InferenceMode.ONLY_ON_DEVICE`, text in | The only prompt that contains a name, so it is created without a cloud path |
-| Browser without an on-device model | Cloud | the same `PREFER_ON_DEVICE` read falls back | Same flow on any machine. In this case every read image goes to the cloud |
+| Browser without an on-device model | Cloud | the same `PREFER_ON_DEVICE` read falls back | Same flow on any machine. In this case every crop goes to the cloud |
 
 What the tutor sees:
 
 - **Call ledger.** Every model call is listed with where it ran (taken from `response.inferenceSource`), what was sent, and how long it took.
-- **"Check before you trust a grade".** A notice next to the grades says that a misread changes the grade. Every read is an editable box next to the key, the page photo opens with a click, and typing over a read regrades it in code.
+- **Confirm before anything counts.** The reader can return a wrong answer without flagging it, and that changes the grade. So each grade starts as provisional. Every read is an editable box beside the exact crop the model was given. The tutor confirms it (per row, or per page after looking at its crops), types over it, or redraws the crop. Until then the answer cannot be sent to the cloud, the score is marked provisional, and the note for that student cannot be drafted. This makes the check a step in the flow; it does not remove the work of looking at every read.
 - **"Needs your eyes".** When the reader reports an answer as not legible, or returns something that is not a plain number, the row is not graded and the tutor types the answer. It is not sent to the cloud behind the tutor's back.
-- **Offline.** With the network off, reading and grading keep working. Wrong answers wait in a queue and go to the cloud when the browser is back online. Each queued item also has a "Send now" button, because `navigator.onLine` can report offline on a working connection.
-- **Names.** Students are shown by code (S01, S02...). On the sample set each problem is cropped, so the name box is never in the image; on your own photos the top strip of the page is blacked out before any model sees it. The claim is limited to this: the typed name and the name strip are not sent to the cloud. Handwriting, the working and anything else written on the page can still identify a student, and that is not removed. If there is no on-device model, the note is a fixed template instead of a cloud call.
+- **Offline.** With the network off, reading and grading keep working. Confirmed wrong answers wait in a queue and go to the cloud when the browser is back online. Each queued item also has a "Send now" button, because `navigator.onLine` can report offline on a working connection.
+- **Your own photos.** One photo per student, same worksheet. The tutor types the answer key and drags one box around each problem on the first photo. The same boxes (as fractions of the page) are applied to every photo, only those boxes are read, and only the box of a confirmed wrong answer is sent to the cloud. If a photo is framed differently and a crop shows the wrong part of the page, "Redraw crop" on that row lets the tutor draw the box again on that page, and the answer is read again. There is no automatic box detection or page alignment.
+- **Names.** Students are shown by code (S01, S02...). Sample crops are cut below the name box. On your own photos the crop is whatever box you drew, so keep the name out of it. The claim is limited to this: the name the tutor types is not sent to the cloud, and whole pages are never sent. Handwriting and the working inside a crop can still identify a student, and that is not removed. If there is no on-device model, the note is a fixed template instead of a cloud call.
 
 ## What leaves the browser
 
@@ -48,9 +50,10 @@ Margin has no backend of its own and no database. Model calls go through Firebas
 | Case | Sent to the cloud |
 |---|---|
 | On-device read | nothing |
-| Problem marked wrong, tutor asks why (sample set) | the cropped image of that one problem, the read answer, the key |
-| Problem marked wrong, tutor asks why (own photos) | the whole page with the top strip blacked out, the read answer, the key |
-| Read in a browser with no on-device model | the same images as above, for every problem or page |
+| Unconfirmed read, right or wrong | nothing |
+| Confirmed wrong answer, tutor asks why (sample set) | the cropped image of that one problem, the confirmed answer, the key |
+| Confirmed wrong answer, tutor asks why (own photos) | the one box the tutor drew for that problem, the confirmed answer, the key |
+| Read in a browser with no on-device model | the crop of every problem (not the whole page) |
 | Note with the student's name | nothing (`ONLY_ON_DEVICE`; a template if there is no on-device model) |
 
 Privacy with real homework photos has not been evaluated.
@@ -105,23 +108,28 @@ All checks ran in headless desktop Chrome 158 on one Mac, on the 10 synthetic pa
 |---|---|---|
 | On-device read, one cropped problem per call | 30 of 30 read correctly | `app/public/probe.html`, `node app/tools/run_probe.mjs`, table in `PROBE_RESULT.md` |
 | On-device read, one whole page per call | 27 of 30. The 3 misses (one page) came back as `4x=24x=8`, `Answer: 144`, `Answer: x=9` with `legible: true` | same |
-| What the app does with those 3 strings | `grade()` returns "Needs your eyes" for all three, because none is a plain number. They are not graded. A misread digit would not be caught this way | `app/src/grade.js` |
+| Whole-page reading | removed from the app after that result. Every model call now gets one problem crop | `app/src/main.js` |
 | Network off (DevTools emulation) | 30 on-device reads, 0 cloud calls, grades match the key (25 right, 5 wrong). Back online, the 5 queued analyses ran | `node app/tools/e2e_offline.mjs <dir>` |
-| Time for the 30 reads | 152 s in the demo recording and 180 s in the end-to-end check, GPU otherwise idle (5 to 6 s per answer). 1,203 s in an earlier recording while another job was using the GPU (about 40 s per answer) | same |
+| Time for the 30 reads | 134 s in the demo recording; 152 s and 170 s in earlier recordings and 180 s in the end-to-end check, GPU otherwise idle (4 to 6 s per answer). 1,203 s in an earlier recording while another job was using the GPU (about 40 s per answer) | same |
 | "Send now" on a queued analysis, hosted build, with `navigator.onLine` forced to `false` | the analysis was queued, then sent and answered after the click | `node app/tools/e2e_sendnow.mjs <url> <dir>` |
 | On-device note after the prompt change | 9 drafts read by hand, none with content outside the score and mistake list | not scripted |
-| Own photos with a typed answer key | 6 of 6, using two of the synthetic pages as "own photos" | `node app/tools/e2e_more.mjs own <dir>` |
-| No on-device model | all reads ran in the cloud, 9 of 9 | `node app/tools/e2e_more.mjs fallback <dir>` |
+| Own photos: boxes drawn with pointer events, answer key typed | 6 of 6 read as written, using one synthetic page twice as "own photos". Before confirming: no cloud button, "Explain wrong answers" disabled, note buttons disabled. After confirming one page: its wrong answer went to the cloud with the ledger line "The one box you drew for this problem, the confirmed answer, the key" | `node app/tools/e2e_v3.mjs <url> <dir>` |
+| A crop that leaves out the answer box (drawn on purpose) | **Graded "Correct" in 3 of 4 tries, although the student's answer was wrong.** The model never reported the answer as missing. Three times it returned `-3`, the correct solution of the printed question (the student had written 3); once it returned `2`, graded wrong. Tries: 1 local, 3 hosted. One more try with "do not solve the problem yourself" added to the read prompt also returned `-3`, so the prompt was left as measured. Only the tutor's look at the crop catches this | `node app/tools/e2e_v3.mjs <url> <dir>`, demo recording |
+| Redrawing that crop with the answer box inside | read again as `x = 3`, graded wrong, back to provisional | same |
+| No on-device model | all reads ran in the cloud: 9 of 9 on an earlier build, 3 of 3 on this build in the demo recording | `node app/tools/e2e_more.mjs fallback <dir>` |
 | Hosted build, App Check through reCAPTCHA Enterprise | token exchange 200; on-device reads; cloud-fallback reads; cloud analyses of wrong answers; Remote Config values loaded | `node app/tools/e2e_hosted.mjs <url> <dir>` |
+
+On the current build (with the confirm step), the full sample flow was run once more on the hosted app for the demo recording: network off, 30 on-device reads in 134 s, 0 cloud calls, 25 right and 5 wrong, 30 reads confirmed page by page, then 5 cloud analyses after the network came back, and one on-device note (accepted on the second try; the code check rejected the first draft). The older scripts (`e2e_offline`, `e2e_hosted`, `e2e_sendnow`, `e2e_more`) were updated for the confirm step but not rerun on this build.
 
 ## Known limits
 
 - **No real handwriting.** Reading accuracy, the rate of unflagged misreads and the time saved are unknown for real homework. The sample pages are clean font renderings.
-- **A misread can change a grade without a flag.** Code catches unreadable and non-numeric reads, not a wrong digit. The tutor has to compare the reads with the photo; the app says so next to the grades.
-- The bundled sample is read one cropped problem per call because that was the reliable mode. Own photos are read one page per call, which was less reliable (see the table above), and for a wrong answer the whole page goes to the cloud.
+- **A misread can change a grade without a flag.** Code catches unreadable and non-numeric reads. It does not catch a wrong digit, and it does not catch the model answering a problem whose answer box is missing from the crop (see the table above). The confirm step puts the crop next to the read, but it relies on the tutor actually looking, and "Confirm N reads" on a page can be clicked without looking.
+- **Confirming is work.** 30 answers means 30 comparisons. Whether reading plus confirming is faster than grading by hand has not been measured.
+- Own-photo boxes are drawn by hand once and reused on every photo. Photos framed differently need a redraw per page. The own-photo path was only exercised with the synthetic pages standing in as photos.
 - The cloud explanation can be wrong. In one run it described a correct line as the mistake. It is a starting point for the tutor, not a verdict.
 - The on-device note can add things that are not in the grades. The prompt lists the only facts it may use, and a code check discards a draft that contains a number or one of a short list of claims that are not in those facts, then uses a template. The check is a word list, not a guarantee. Read the note before sending it.
-- On-device reads are slow, and slower when the GPU is busy (about 6 to 40 seconds per answer on the test Mac).
+- On-device reads are slow, and slower when the GPU is busy (about 4 to 40 seconds per answer on the test Mac).
 - The daily cloud cap is counted per browser in `localStorage`. It limits accidental use; it is not a security control.
 - On-device inference needs desktop Chrome. Phones and other browsers use the cloud fallback.
 

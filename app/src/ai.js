@@ -1,5 +1,5 @@
 // All model calls in Margin go through Firebase AI Logic. Three models, three jobs:
-//   reader   - PREFER_ON_DEVICE: reads handwritten final answers (one cropped problem, or one page with the name strip blacked out).
+//   reader   - PREFER_ON_DEVICE: reads the final answer from one cropped problem (never a whole page).
 //   analyst  - ONLY_IN_CLOUD:    explains a wrong answer (only ever called for answers the code marked wrong).
 //   noter    - ONLY_ON_DEVICE:   drafts the note that contains the student's name, so the typed name is not sent to the cloud.
 // Which cloud model, how many cloud calls a day, and whether reads may fall back to cloud come from Firebase Remote Config.
@@ -24,11 +24,6 @@ export const settings = { ...DEFAULTS, source: 'defaults' };
 
 const ANSWER = { final_answer: { type: 'string' }, legible: { type: 'boolean' } };
 const READ_SCHEMA = { type: 'object', properties: ANSWER, required: ['final_answer', 'legible'] };
-const PAGE_SCHEMA = {
-  type: 'object',
-  properties: { answers: { type: 'array', items: { type: 'object', properties: { q: { type: 'integer' }, ...ANSWER }, required: ['q', 'final_answer', 'legible'] } } },
-  required: ['answers'],
-};
 export const MISCONCEPTIONS = ['sign_error', 'arithmetic_slip', 'order_of_operations', 'distribution_error', 'inverse_operation_error', 'fraction_operation_error', 'copying_error', 'other'];
 const ANALYSIS_SCHEMA = {
   type: 'object',
@@ -41,9 +36,8 @@ const ANALYSIS_SCHEMA = {
   required: ['first_wrong_step', 'misconception', 'explanation', 'practice'],
 };
 const READ_PROMPT = 'This is a photo of one homework problem. Read ONLY what is handwritten inside the box next to "Answer:". Copy it exactly as written (keep minus signs, fractions like 3/4, decimals). Ignore crossed-out work. If the box is empty or you cannot read it with confidence, set legible to false. Return JSON.';
-const pagePrompt = (n) => `This is a photo of one homework page with ${n} numbered problems (1 to ${n}), top to bottom. For each problem, read ONLY the student's handwritten final answer. Copy it exactly as written (keep minus signs, fractions like 3/4, decimals). Ignore crossed-out work and the printed question. If a final answer is missing or you cannot read it with confidence, set legible to false for that problem. Return JSON with one entry per problem, q = the problem number.`;
 
-let app, reader, pageReader, analyst, noter;
+let app, reader, analyst, noter;
 export function initApp() {
   if (!configured) throw new Error('Firebase config missing. Copy .env.example to .env.local.');
   app = initializeApp(firebaseConfig);
@@ -80,7 +74,7 @@ export function initModels() {
     inCloudParams: { model: settings.cloud_model, generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 } },
     onDeviceParams: { createOptions: imgIO, promptOptions: { responseConstraint: schema } },
   });
-  reader = mkReader(READ_SCHEMA); pageReader = mkReader(PAGE_SCHEMA);
+  reader = mkReader(READ_SCHEMA);
   analyst = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: { model: settings.cloud_model, generationConfig: { responseMimeType: 'application/json', responseSchema: ANALYSIS_SCHEMA, temperature: 0 } },
@@ -119,19 +113,10 @@ export async function readAnswer(jpegBase64, deviceReady = true) {
   return done(r, t, out);
 }
 
-export async function readPage(jpegBase64, n, deviceReady = true) {
-  if (!deviceReady) needBudget();
-  const t = performance.now();
-  const r = await pageReader.generateContent([pagePrompt(n), imagePart(jpegBase64)]);
-  let answers = []; try { answers = JSON.parse(r.response.text()).answers || []; } catch { /* nothing usable */ }
-  return done(r, t, { answers });
-}
-
-export async function analyzeWrong({ jpegBase64, readAnswer: got, answerKey, q }) {
+export async function analyzeWrong({ jpegBase64, readAnswer: got, answerKey }) {
   needBudget();
   const t = performance.now();
-  const which = q ? `This is a homework page. Look only at problem ${q} and the student's handwritten work for it.` : `This is one math homework problem with the student's handwritten work.`;
-  const prompt = `${which} The student's final answer is "${got}". The correct answer is "${answerKey}".
+  const prompt = `This is one math homework problem with the student's handwritten work. The student's final answer is "${got}". The correct answer is "${answerKey}".
 Find the first line the student wrote that is mathematically wrong and quote it exactly. Skip any line the student crossed out. If every working line is right, or no work is shown, quote the final answer.
 Classify the misconception: sign_error (a minus sign was lost or flipped, including subtracting a larger number from a smaller one), arithmetic_slip (a plain add/subtract/multiply/divide mistake with the right method), order_of_operations, distribution_error (brackets expanded wrongly), inverse_operation_error (moved a term or factor across the equals sign with the wrong operation), fraction_operation_error, copying_error (a number was copied wrongly from the line above), other.
 Explain it to the tutor in at most two short sentences. State only what is visible on the page; do not guess at steps that are not written.
@@ -143,7 +128,7 @@ Write exactly two practice problems that target the same mistake. Return JSON.`;
 // The only prompt that contains a student's name. ONLY_ON_DEVICE: if there is no device model this throws and the caller uses a plain template.
 // The model is given the score and the mistake list and nothing else, so anything beyond those is made up.
 // noteIssues() is a plain-code check: a draft that carries a number or a claim that is not in the facts is thrown away.
-const UNSUPPORTED = /handwrit\w*|neat\w*|effort|hard work|step[- ]by[- ]step|your steps|show\w* your|setting up|set up|equations?|quadratic\w*|word problems?|algebra\w*|geometr\w*|concepts?|last week|as always/gi;
+const UNSUPPORTED = /handwrit\w*|neat\w*|effort|hard work|step[- ]by[- ]step|your steps|show\w* your|setting up|set up|equations?|quadratic\w*|word problems?|algebra\w*|geometr\w*|concepts?|last week|as always|understand\w*|material|master\w*|progress\w*|improv\w*/gi;
 export function noteIssues(text, { correct, total, mistakes }) {
   const facts = [correct, total, ...mistakes.flatMap((m) => [m.q, m.got, m.key, m.tag])].join(' ').toLowerCase();
   const allowed = new Set(facts.match(/\d+(?:\.\d+)?/g) || []);
